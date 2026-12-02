@@ -1673,7 +1673,9 @@ fn record_offline_time_event_in_connection(connection: &mut Connection, action: 
     if action!="CLOCK_IN" && action!="CLOCK_OUT" { return Err("Invalid time event action".into()); }
     if timekeeping_disabled(connection) { return Err("Central no registra fichajes de empleados".into()); }
     let tx=connection.transaction().map_err(|e|e.to_string())?; let timestamp=now();
-    let (employee,token,branch,device):(String,String,String,String)=tx.query_row("select o.profile_id,o.operator_token,d.branch_id,d.device_id from local_active_operator a join local_pos_operators o on o.profile_id=a.profile_id join local_device d on d.singleton=1 where o.active=1 and julianday(o.grant_valid_until)>julianday(?1) and d.device_status='ACTIVE' and julianday(d.authorization_expires_at)>julianday(?1)",[&timestamp],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(|_|"La autorización offline del empleado o dispositivo venció".to_string())?;
+    // D-106: el fichaje offline no vence. El servidor identifica al operador por dispositivo + organización (D-097) y ya no
+    // usa el token ni la ventana de 24 h del dispositivo para un evento OFFLINE; exigirlos acá sólo trababa entradas y «Salir».
+    let (employee,token,branch,device):(String,String,String,String)=tx.query_row("select o.profile_id,o.operator_token,d.branch_id,d.device_id from local_active_operator a join local_pos_operators o on o.profile_id=a.profile_id join local_device d on d.singleton=1 where o.active=1 and d.device_status='ACTIVE'",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).map_err(|_|"No hay un operador activo en este dispositivo autorizado".to_string())?;
     let existing:Option<LocalShift>=tx.query_row("select id,employee_id,clock_in_at,clock_out_at,clock_in_source,clock_out_source,status from local_employee_shifts where employee_id=?1 and clock_out_at is null",[&employee],|r|Ok(LocalShift{shift_id:r.get(0)?,employee_id:r.get(1)?,clock_in_at:r.get(2)?,clock_out_at:r.get(3)?,clock_in_source:r.get(4)?,clock_out_source:r.get(5)?,status:r.get(6)?})).optional().map_err(|e|e.to_string())?;
     let event_id=Uuid::new_v4().to_string();
     let shift=if action=="CLOCK_IN" {
@@ -3302,6 +3304,27 @@ mod tests {
         let heartbeat_at = record_shift_heartbeat_local_in_connection(&connection).unwrap();
         assert!(heartbeat_at.is_some());
         assert_eq!(connection.query_row("select last_heartbeat_at from local_employee_shifts where id='shift'", [], |row| row.get::<_, Option<String>>(0)).unwrap(), heartbeat_at);
+    }
+
+    #[test]
+    fn offline_time_events_do_not_depend_on_expired_authorizations() {
+        // D-106: dispositivo autorizado con la ventana de 24 h y el token del operador vencidos (caja sin sync, reloj atrasado).
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_connection(&mut connection).unwrap();
+        let timestamp = now();
+        connection.execute("update local_device set organization_id='org',branch_id='branch',device_status='ACTIVE',authorization_expires_at='2000-01-01T00:00:00Z'", []).unwrap();
+        connection.execute("insert into local_pos_operators(profile_id,display_name,role_name,has_pin,active,has_shift_issue,operator_token,grant_valid_until,updated_at) values('employee','Fede','Operador',1,1,0,'token','2000-01-01T00:00:00Z',?1)", [&timestamp]).unwrap();
+        connection.execute("insert into local_active_operator(singleton,profile_id,selected_at) values(1,'employee',?1)", [&timestamp]).unwrap();
+
+        let opened = record_offline_time_event_in_connection(&mut connection, "CLOCK_IN").unwrap();
+        assert_eq!(opened.status, "OPEN");
+        let closed = record_offline_time_event_in_connection(&mut connection, "CLOCK_OUT").unwrap();
+        assert_eq!(closed.status, "CLOSED");
+        assert_eq!(connection.query_row("select count(*) from sync_outbox where aggregate_type='SHIFT'", [], |row| row.get::<_, i64>(0)).unwrap(), 2);
+
+        // Un dispositivo desactivado sigue sin poder fichar.
+        connection.execute("update local_device set device_status='DISABLED'", []).unwrap();
+        assert!(record_offline_time_event_in_connection(&mut connection, "CLOCK_IN").is_err());
     }
 
     #[test]

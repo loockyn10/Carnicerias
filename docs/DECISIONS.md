@@ -1398,3 +1398,13 @@ Cada paquete queda como **snapshot inmutable** (corte, peso, precio/kg, importe,
 - **Decisiones no pedidas (revisar):** (a) el total general mezcla productos de distinta presentación (un cajón de pollo entero de 20 kg y uno de menudos de 15 kg son «un cajón»), como pedía el ejemplo; (b) cada producto muestra cuántos pedidos lo componen.
 
 **Motivo:** que Fran sepa cuántos cajones de cada producto comprarle al proveedor antes de entregar, sin cargar nada a mano.
+
+## D-106 — Fichaje offline sin ventana de tiempo ni vencimiento local
+
+**Status:** Active — implementado 2026-12-02; migración `202612020109` aplicada 2026-12-02; requiere instalador nuevo del POS.
+
+- **Servidor:** `sync_offline_time_event` ya no rechaza eventos con `occurredAt` de más de 8 días o más de 5 min en el futuro (22023). Se guardan con su fecha original. Siguen: payload/dispositivo, sesión técnica + dispositivo ACTIVE + sucursal (D-097), idempotencia por event id, salida posterior a la entrada y tope de horas (→ «A revisar»).
+- **POS (SQLite):** registrar una entrada/salida offline (incluye «Salir») ya no exige `authorization_expires_at` (24 h desde el último sync) ni `grant_valid_until` del operador; sólo operador activo y dispositivo ACTIVE. El servidor no usa ninguno de los dos para un evento OFFLINE desde D-097.
+- **No cambia:** la ventana de 24 h para **vender** sin sync (`sync_offline_sale` la usa para validar packs cerrados), el vencimiento del ingreso offline con PIN (token de 365 días desde D-097), Mercado Pago, ventas, stock.
+
+**Motivo:** las sucursales cierran pronto; un fichaje legítimo no debe quedar trabado por relojes o ventanas.

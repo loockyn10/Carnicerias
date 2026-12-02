@@ -2,6 +2,13 @@
 
 Estado verificado contra el repositorio el 22 de septiembre de 2026. Las decisiones normativas viven en `PRODUCT.md`, `DOMAIN_RULES.md` y `DECISIONS.md`.
 
+## POS: fichaje offline sin ventana de tiempo ni vencimiento local — implementado 2026-12-02 (D-106; migración `202612020109` aplicada 2026-12-02; requiere instalador nuevo)
+
+- Corrige en Avenida `[22023] Offline time event timestamp is outside the accepted window` (eventos de más de 8 días en la cola) y «La autorización offline del empleado o dispositivo venció» al fichar o «Salir». Los fichajes pendientes se reintentan solos con su fecha original; no se borra nada.
+- Balanza KRETZ en COM3: el código de la balanza y `serialport` no cambian desde 2026-09-28 (`a8b222a`); el error «Uno de los dispositivos conectados al sistema no funciona» (Windows `ERROR_GEN_FAILURE`) viene del sistema/driver del puerto, no del POS. Sin cambios de código.
+- `supabase db push --dry-run --linked` (2026-12-02): `202611140100` a `202611190108` **ya están aplicadas** en producción (los «sin aplicar» de abajo quedaron desactualizados). `202612020109` aplicada el mismo día: el remoto queda al día.
+- Validado: `cargo test --lib` 175/175 (test nuevo con autorizaciones vencidas, detecta la versión anterior) y la función en PGlite (evento de 2 meses y evento futuro aceptados con su fecha; payload inválido sigue rechazado). **No validado:** en la caja real de Avenida ni contra Supabase real.
+
 ## Pollos: «Mercadería a encargar» — implementado 2026-11-19 (D-105; migración `202611190108` **sin aplicar**)
 
 - Pollos → «Mercadería a encargar» (pestaña y botón en el Resumen): cajones pendientes por producto, calculados al consultar con los pedidos abiertos (pendiente/preparando/listo) que ya existen; vistas Total general, Sin fecha y Por fecha, orden y categorías del catálogo de Pollos, total general. Sólo lectura (una RPC nueva, sin tablas): no cambia pedidos, precios, costos ni stock. El pedido ya tenía fecha de entrega opcional. No hay entregas parciales en el modelo.

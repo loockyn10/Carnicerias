@@ -2,6 +2,15 @@
 
 Sólo trabajo próximo. Eliminar cada tarea al completarla.
 
+## P0 — POS Avenida: fichajes trabados y balanza COM3 (acción del usuario)
+
+Implementado 2026-12-02 (D-106). Migración `202612020109` **ya aplicada** (producción al día). Falta instalar el POS nuevo en Avenida (cerrar el POS antes; la SQLite se conserva).
+
+1. Antes de instalar: diagnóstico de sincronización → anotar pendientes y «Último error». Revisar fecha, hora y zona horaria de Windows (Argentina, UTC-3); si están mal, corregirlas.
+2. Después de migrar + instalar: reiniciar el POS; los fichajes pendientes deben bajar a 0 en ≤ 5 min y verse en Admin → Horas trabajadas con su fecha original (los de muchas horas quedan «A revisar»). Si queda alguno, anotar el error nuevo.
+3. Fichar entrada y «Salir» con un empleado: no debe aparecer «autorización … venció».
+4. Balanza (sin cambios de código): cerrar el POS; Administrador de dispositivos → Puertos (COM y LPT): ver que COM3 exista sin signo amarillo. Si tiene error: desconectar y reconectar el cable/adaptador USB-serie, reiniciar la PC; si sigue, reinstalar o volver atrás el driver del adaptador (Windows Update suele reemplazarlo). Comprobar que ningún otro programa use COM3. Abrir el POS → Configuración → «Detectar balanza» o elegir COM3 → «Conectar» y pesar algo.
+
 ## P0 — Pollos: eliminar producto y lista de precios PNG (acción del usuario)
 
 Implementado 2026-11-17/18 (D-100 a D-103). 103 a 106 ya están aplicadas (dry-run del 2026-11-18). **Migración pendiente: `202611180107_promotion_feed_downloads.sql`** (aditiva: tabla `promotion_feed_downloads` y dos RPC nuevas; no re-crea nada existente): `supabase db push --dry-run` → `supabase db push` **antes** de desplegar el Admin (el Inicio del celular la consulta para mostrar N).
